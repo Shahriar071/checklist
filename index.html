@@ -129,11 +129,15 @@ details{margin:8px 0}summary{cursor:pointer;font:600 14.5px Fredoka,sans-serif;c
 .hero.her .x3{display:none}
 .bear{height:84px;right:8px;bottom:8px}
 .fg{font-size:11.5px;color:#a0698f}nav button{font-size:11.5px;padding:7px 2px}details.card{margin-top:10px}details textarea{width:100%;margin:6px 0}
+
+/* Weekly tracking */
+.tr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;margin:6px 4px}
+.rm{border:0;background:none;color:var(--mut);font:600 12.5px Fredoka,sans-serif;padding:6px 8px;border-radius:10px;white-space:nowrap}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet"></head><body><div id="clk"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,collection,doc,setDoc,onSnapshot,deleteField,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,collection,doc,setDoc,onSnapshot,deleteField,deleteDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDQ6bM75fqXfS7_hZV-K8xcN42PmXdBt3I",authDomain:"formoni-c6b50.firebaseapp.com",projectId:"formoni-c6b50",storageBucket:"formoni-c6b50.firebasestorage.app",messagingSenderId:"270491019023",appId:"1:270491019023:web:4a71387b528df98fd4007a"});
 const auth=getAuth(app);
@@ -273,13 +277,49 @@ function careAct(a,v,now){
   err="";delete draft.imp;render()}
 }
 const labDate=d=>d?(d.length===7?new Date(d+"-01T00:00:00Z").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"}):new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"})):"";
+/* ===== Weekly tracking (data in moni/_data/track/{id}: kind weight | period) ===== */
+let track=[], unsub4=null, tErr={};
+const tdoc=id=>doc(db,"moni","_data","track",id);
+const tput=(id,p)=>setDoc(tdoc(id),{...p,updatedAt:serverTimestamp()}).catch(x=>{err="Could not save: "+x.code;render()});
+const okD=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d+"T00:00:00Z"));
+function trackAct(a,v){
+ if(a==="delt"){if(!track.find(x=>x.id===v))return;
+  if(draft.cd!==v){draft.cd=v;return render()}
+  delete draft.cd;deleteDoc(tdoc(v)).catch(x=>{err="Could not remove: "+x.code;render()});return}
+ if(a==="addw"){const d=draft.wdate??todayStr(),kg=Number(String(draft.wkg??"").trim().replace(",","."));
+  if(!okD(d)){tErr={w:"Please choose a date."};return render()}
+  if(!String(draft.wkg??"").trim()||!Number.isFinite(kg)||kg<20||kg>300){tErr={w:"Enter a weight between 20 and 300 kg."};return render()}
+  tErr={};tput("w"+Date.now(),{kind:"weight",date:d,kg:Math.round(kg*10)/10});delete draft.wdate;delete draft.wkg;render()}
+ else if(a==="addp"){const d=draft.pdate??todayStr();
+  if(!okD(d)){tErr={p:"Please choose a date."};return render()}
+  if(track.some(x=>x.kind==="period"&&x.date===d)){tErr={p:"That date is already in the list."};return render()}
+  tErr={};tput("p"+Date.now(),{kind:"period",date:d});delete draft.pdate;render()}
+}
+function wChart(ws){
+ const W=320,H=150,L=22,R=16,T=18,B=26,ks=ws.map(x=>+x.kg),ts=ws.map(x=>Date.parse(x.date+"T00:00:00Z"));
+ let lo=Math.min(...ks),hi=Math.max(...ks);if(hi-lo<1){lo-=.5;hi+=.5}else{const p=(hi-lo)*.15;lo-=p;hi+=p}
+ const t0=Math.min(...ts),t1=Math.max(...ts),xs=t=>t1===t0?L+(W-L-R)/2:L+(W-L-R)*(t-t0)/(t1-t0),ys=k=>T+(H-T-B)*(1-(k-lo)/(hi-lo));
+ const pts=ws.map((x,i)=>[xs(ts[i]),ys(ks[i])]),show=new Set([0,ws.length-1,ks.indexOf(Math.min(...ks)),ks.indexOf(Math.max(...ks))]);
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight entries over time" style="width:100%;height:auto;display:block;margin:8px 0"><line x1="${L}" y1="${H-B}" x2="${W-R}" y2="${H-B}" stroke="#f3c6df" stroke-width="1.5"/>${pts.length>1?`<polyline points="${pts.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")}" fill="none" stroke="#ff6fae" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`:""}${pts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="#fff" stroke="#ff6fae" stroke-width="2.5"/>${show.has(i)?`<text x="${p[0].toFixed(1)}" y="${(p[1]-9).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="#6b1f5e">${ks[i].toFixed(1)}</text>`:""}`).join("")}<text x="${L}" y="${H-8}" font-size="9.5" fill="#8a5a7a">${esc(labDate(ws[0].date))}</text>${ws.length>1?`<text x="${W-R}" y="${H-8}" text-anchor="end" font-size="9.5" fill="#8a5a7a">${esc(labDate(ws[ws.length-1].date))}</text>`:""}</svg>`}
+function trackHtml(her){
+ const by=(a,b)=>(a.date||"").localeCompare(b.date||"")||a.id.localeCompare(b.id),
+  ws=track.filter(x=>x.kind==="weight"&&okD(x.date||"")&&Number.isFinite(+x.kg)).sort(by),
+  ps=track.filter(x=>x.kind==="period"&&okD(x.date||"")).sort(by),
+  rm=id=>her?`<button class="rm" data-a="delt" data-v="${esc(id)}">${draft.cd===id?"Tap again to remove":"Remove"}</button>`:"";
+ let h=`<h2><span class="fl">📈</span>Weekly tracking <span class="wv">〰〰♡</span></h2><div class="card"><b>Weight</b><div class="sub">Numbers entered by Moni. No targets.</div>`;
+ h+=ws.length?wChart(ws)+ws.map(x=>`<div class="tr"><span>${esc(labDate(x.date))} · <b>${(+x.kg).toFixed(1)} kg</b></span>${rm(x.id)}</div>`).join(""):`<div class="sub">No entries yet.</div>`;
+ if(her)h+=`<div class="lbl">Date</div><input type="date" data-k="wdate" value="${dv("wdate",todayStr())}"><div class="lbl">Weight in kg</div><input data-k="wkg" inputmode="decimal" maxlength="6" placeholder="Example: 70.5" value="${dv("wkg")}"><button class="btn" data-a="addw">Add weight</button>${tErr.w?`<div class="err">${esc(tErr.w)}</div>`:""}`;
+ h+=`</div><div class="card" style="margin-top:10px"><b>Period start dates</b><div class="sub">The first day of each period, as entered. Gaps are plain day counts, nothing more.</div>`;
+ h+=ps.length?ps.map((x,i)=>{const g=i?Math.round((Date.parse(x.date+"T00:00:00Z")-Date.parse(ps[i-1].date+"T00:00:00Z"))/864e5):null;return `<div class="tr"><span>${esc(labDate(x.date))}${g!==null?` <span class="fg">· ${g} day${g===1?"":"s"} after the previous date</span>`:""}</span>${rm(x.id)}</div>`}).join(""):`<div class="sub">No dates yet.</div>`;
+ if(her)h+=`<div class="lbl">Date</div><input type="date" data-k="pdate" value="${dv("pdate",todayStr())}"><button class="btn" data-a="addp">Add period start</button>${tErr.p?`<div class="err">${esc(tErr.p)}</div>`:""}`;
+ return h+`<div class="sub" style="margin-top:8px">Skin photos: coming later.</div></div>`}
 function carePage(){
  const her=isHer(),by=(a,b)=>(a.ord||0)-(b.ord||0)||a.id.localeCompare(b.id),rules=care.filter(c=>c.kind==="rule").sort(by),fu=care.filter(c=>c.kind==="follow").sort(by),labs=care.filter(c=>c.kind==="lab").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
  let h=`<h2><span class="fl">✨</span>Skincare rules <span class="wv">〰〰♡</span></h2><div class="card"><div class="sub">From your care plan. Confirm any change with Dr. Nafi.</div>${ul(SKIN)}</div>`;
  h+=`<h2><span class="fl">🛡️</span>Safety rules <span class="wv">〰〰♡</span></h2><div class="card">${rules.length?ul(rules.map(r=>esc(r.text||""))):`<div class="sub">${her?"Nothing here yet. Use Import records below.":"Nothing added yet."}</div>`}<div class="sub" style="margin-top:8px">From your supplied plan, not new advice. Confirm any treatment change with the prescribing doctor. For a serious symptom, contact a doctor or emergency service.</div></div>`;
  h+=`<h2><span class="fl">📋</span>Follow-ups <span class="wv">〰〰♡</span></h2><div class="card">`;
  h+=fu.length?fu.map(c=>{const d=c.doneAt,inner=`<span class="dot">${d?"✓":""}</span><span><div class="nm">${esc(c.text||"")}</div><div class="st">${d?"💗 Done on "+new Date(d).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:TZ}):"Not done yet"}</div></span>`,cl=`row${d?" done":""}`;return her?`<button class="${cl}" data-a="fu" data-v="${c.id}">${inner}</button>`:`<div class="${cl}">${inner}</div>`}).join(""):`<div class="sub">${her?"Nothing here yet. Use Import records below.":"Nothing added yet."}</div>`;
- h+=`</div><h2><span class="fl">🧪</span>Medical records <span class="wv">〰〰♡</span></h2>`;
+ h+=`</div>`+trackHtml(her)+`<h2><span class="fl">🧪</span>Medical records <span class="wv">〰〰♡</span></h2>`;
  h+=labs.length?labs.map(c=>`<div class="card" style="margin-bottom:10px"><b>${esc(c.title||"Record")} · ${esc(labDate(c.date))}</b>${c.provider?`<div class="sub">${esc(c.provider)}</div>`:""}${(c.rows||[]).map(r=>`<div class="li">${esc(r[0])}: <b>${esc(r[1])}</b>${r[2]?` <span class="fg">(${esc(r[2])})</span>`:""}</div>`).join("")}${c.note?`<div class="pi">${esc(c.note)}</div>`:""}</div>`).join(""):`<div class="card"><div class="sub">No records yet.</div></div>`;
  if(her)h+=`<div class="card"><b>Add a lab record</b><div class="lbl">Date</div><input type="date" data-k="ldate" value="${dv("ldate")}"><div class="lbl">Provider</div><input data-k="lprov" maxlength="80" value="${dv("lprov")}"><div class="lbl">Results, one per line as Name: value</div><textarea data-k="lrows">${dv("lrows")}</textarea><div class="lbl">Optional note</div><textarea data-k="lnote" maxlength="300">${dv("lnote")}</textarea><button class="btn" data-a="addlab">Save record</button></div>
  <details class="card"><summary>Import records (one time)</summary><div class="sub">Paste the JSON list you were given. It is saved to your private database, not to the app file.</div><textarea data-k="imp" style="min-height:110px">${dv("imp")}</textarea><button class="btn" data-a="imp">Import</button></details>`;
@@ -287,6 +327,8 @@ function carePage(){
 const put=(d,p)=>setDoc(doc(db,"moni","_data","sched",d),{...p,updatedAt:serverTimestamp()},{merge:true}).catch(x=>{err="Could not save: "+x.code;render()});
 function act(a,v){
  if(!isHer())return;const t=todayStr(),s=sdays[t]||{},now=new Date().toISOString();
+ if(a!=="delt")delete draft.cd;
+ if(a==="addw"||a==="addp"||a==="delt")return trackAct(a,v);
  if(a==="fu"||a==="addlab"||a==="imp")return careAct(a,v,now);
  if(a==="exc"){put(t,{ex:{chk:{[v]:s.ex?.chk?.[v]?deleteField():now}}});navigator.vibrate?.(15)}
  else if(a==="exs"){put(t,{ex:{st:s.ex?.st?.s===v?deleteField():{s:v,at:now}}})}
@@ -369,7 +411,8 @@ app$.addEventListener("click",e=>{
 document.addEventListener("click",e=>{if(panel&&!e.target.closest(".tools,.panel")){panel=null;render()}});
 let unsub=null;
 onAuthStateChanged(auth,u=>{
- authed=true;user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};if(unsub3){unsub3();unsub3=null}care=[];
+ authed=true;user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};if(unsub3){unsub3();unsub3=null}care=[];if(unsub4){unsub4();unsub4=null}track=[];
+ if(u)unsub4=onSnapshot(collection(db,"moni","_data","track"),s=>{track=[];s.forEach(d=>track.push({id:d.id,...d.data()}));render()},x=>{err="Could not load tracking: "+x.code;render()});
  if(u)unsub3=onSnapshot(collection(db,"moni","_data","care"),s=>{care=[];s.forEach(d=>care.push({id:d.id,...d.data()}));render()},x=>{err="Could not load records: "+x.code;render()});
  if(u)unsub2=onSnapshot(collection(db,"moni","_data","sched"),{includeMetadataChanges:true},s=>{sdays={};s.forEach(d=>sdays[d.id]=d.data());sPending=s.metadata.hasPendingWrites;render()},x=>{err="Could not load schedule: "+x.code;render()});
  if(u)unsub=onSnapshot(collection(db,"moni"),{includeMetadataChanges:true},s=>{days={};s.forEach(d=>days[d.id]=d.data());pending=s.metadata.hasPendingWrites;ready=true;err="";render()},x=>{err="Could not load: "+x.code;render()});
