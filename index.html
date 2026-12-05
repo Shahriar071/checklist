@@ -154,6 +154,12 @@ details{margin:8px 0}summary{cursor:pointer;font:600 14.5px Fredoka,sans-serif;c
 #go[disabled]{opacity:.85}
 .hp{display:inline-block;animation:lgBeat .8s ease-in-out infinite}
 html[data-rm] .lg,html[data-rm] .lg .hello,html[data-rm] .lg h1,html[data-rm] .lg .sub,html[data-rm] .lg #em,html[data-rm] .lg #pw,html[data-rm] .lg .err,html[data-rm] .lg #go,html[data-rm] .lgf.shake,html[data-rm] .lgf.shake .err,html[data-rm] .hp{animation:none!important}html[data-rm] #go{transition:none}
+.row,.btn,.pm,nav button,.ic,.chip{transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}
+@media(hover:hover){button.row:hover,.btn:hover:not([disabled]),.pm:hover,.chip:hover,.ic:hover{transform:translateY(-2px) scale(1.025)}}
+button.row:active,.btn:active:not([disabled]),.pm:active,nav button:active{transform:scale(.96)}
+.ent>*{animation:lgUp .7s ease-out backwards;animation-delay:calc(var(--i,0)*.09s - var(--el,0s))}
+html[data-rm] .ent>*{animation:none!important}
+html[data-rm] .row,html[data-rm] .btn,html[data-rm] .pm,html[data-rm] nav button,html[data-rm] .ic,html[data-rm] .chip{transition:none;transform:none!important}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet"></head><body><div id="clk"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -201,7 +207,9 @@ const IDS=new Set(ITEMS.map(i=>i.id)), N=ITEMS.length;
 
 let care=[], unsub3=null, panel=null,authed=false,user=null, sdays={}, sPending=false, unsub2=null, draft={}, days={}, tab="check", view=null, wkIdx=null, pending=false, err="", loginErr="", loginEmail="", ready=false;
 const $=s=>document.querySelector(s), app$=$("#app");
-const todayStr=()=>new Date().toLocaleDateString("en-CA",{timeZone:TZ});
+let activeDay="",entT=0,ndC=false,rstMsg="",unsub5=null;
+const realToday=()=>new Date().toLocaleDateString("en-CA",{timeZone:TZ});
+const todayStr=()=>activeDay>realToday()?activeDay:realToday();
 const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const diff=(a,b)=>Math.round((new Date(b+"T00:00:00Z")-new Date(a+"T00:00:00Z"))/864e5);
 const fmtD=s=>new Date(s+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
@@ -230,7 +238,7 @@ function checklist(){
   for(const i of ITEMS.filter(x=>x.sec===s)){const at=done[i.id], c=`row${at?" done":""}`;
    const inner=`<span class="dot">${at?"✓":""}</span><span><div class="nm">${i.name}</div><div class="st">${at?"💗 Done at "+fmtT(at):"🕒 "+(i.note||"Not done yet")}</div></span><span class="tm">${i.time}<b>›</b></span>`;
    h+=edit?`<button class="${c}" data-id="${i.id}">${inner}</button>`:`<div class="${c}">${inner}</div>`}}
- return h+`<div class="duo"><img src="${BEAR}" alt=""><img src="${PANDA}" alt=""></div><p class="note">Medicine and treatment instructions come from the prescribing doctors. Confirm any change with them.</p>`;
+ return h+(isHer()&&!view?ndCard(n===N):"")+`<div class="duo"><img src="${BEAR}" alt=""><img src="${PANDA}" alt=""></div><p class="note">Medicine and treatment instructions come from the prescribing doctors. Confirm any change with them.</p>`;
 }
 
 function weekChart(ws){
@@ -354,6 +362,11 @@ function act(a,v){
  if(a!=="delt")delete draft.cd;
  if(a==="addw"||a==="addp"||a==="delt")return trackAct(a,v);
  if(a==="fu"||a==="addlab"||a==="imp")return careAct(a,v,now);
+ if(a==="nd"){if(!ndC){ndC=true;setTimeout(()=>{ndC=false;render()},4000);return render()}ndC=false;
+  return setDoc(doc(db,"moni","_data","meta","state"),{activeDay:addDays(todayStr(),1)},{merge:true}).then(()=>{view=null;tab="check";entT=Date.now();render()}).catch(x=>{err="Could not open the next day: "+x.code;render()})}
+ if(a==="rstd"||a==="rstt"){if(draft.rst!=="DELETE"){err="Type DELETE first.";return render()}err="";
+  const ps=a==="rstd"?[...Object.keys(days).map(i=>doc(db,"moni",i)),...Object.keys(sdays).map(i=>doc(db,"moni","_data","sched",i)),doc(db,"moni","_data","meta","state")]:track.map(x=>tdoc(x.id));
+  return Promise.all(ps.map(r=>deleteDoc(r))).then(()=>{rstMsg=a==="rstd"?"Daily history deleted.":"Weight and period entries deleted.";delete draft.rst;view=null;render()}).catch(x=>{err="Could not delete: "+x.code;render()})}
  if(a==="exc"){put(t,{ex:{chk:{[v]:s.ex?.chk?.[v]?deleteField():now}}});navigator.vibrate?.(15)}
  else if(a==="exs"){put(t,{ex:{st:s.ex?.st?.s===v?deleteField():{s:v,at:now}}})}
  else if(a==="ml"){put(t,{ml:{[v]:s.ml?.[v]?deleteField():now}});navigator.vibrate?.(15)}
@@ -400,14 +413,17 @@ function clock(){const e=$("#clk");if(!user){e.style.display="none";return}
  const [h,m]=new Date().toLocaleTimeString("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false}).split(":");
  e.style.display="block";e.innerHTML=`<span>${String((+h+11)%12+1).padStart(2,"0")}</span><span>${m}</span>`}
 setInterval(clock,5000);
-function waiting(){const t=todayStr(),now=new Date().toLocaleTimeString("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false}),d=days[t]?.done||{};return ITEMS.filter(i=>i.time<=now&&!d[i.id])}
+function ndCard(all){return `<div class="card" style="margin-top:14px;text-align:center"><b>${all?"All done today 💗":"Finished for today?"}</b><div class="sub">The day also changes by itself at midnight (Dhaka time). Today stays saved.</div><button class="btn" data-a="nd" style="margin-top:10px">${ndC?"Tap again to open tomorrow ☀️":"Start a new day ☀️"}</button></div>`}
+function rstCard(){return `<div class="card" style="margin-top:12px"><b>Clear test data</b><div class="sub">Deletes all daily check-ins, schedule entries and the “new day” setting. Records in Care are kept. This cannot be undone.</div><input data-k="rst" placeholder="Type DELETE to confirm" value="${dv("rst")}" style="margin-top:8px"><button class="btn" data-a="rstd" style="margin-top:6px">Delete daily history</button><button class="btn ghost" data-a="rstt" style="margin-top:8px;width:100%">Delete weight and period entries</button>${rstMsg?`<div class="sub" style="margin-top:6px">${rstMsg}</div>`:""}</div>`}
+function enter(){const pg=$("#pg");if(!pg)return;const el=(Date.now()-entT)/1000;if(el<2.6){pg.classList.add("ent");pg.style.setProperty("--el",el.toFixed(2)+"s");[...pg.children].forEach((c,i)=>c.style.setProperty("--i",Math.min(i,10)))}}
+function waiting(){const t=todayStr();if(t>realToday())return [];const now=new Date().toLocaleTimeString("en-GB",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false}),d=days[t]?.done||{};return ITEMS.filter(i=>i.time<=now&&!d[i.id])}
 function panelHtml(){
  if(panel==="bell"){const w=waiting();return `<div class="panel"><b>🔔 Not ticked yet today</b>${w.length?w.slice(0,6).map(i=>`<div class="pi">🕒 ${i.time} · ${i.name}</div>`).join("")+(w.length>6?`<div class="sub">+ ${w.length-6} more</div>`:""):`<div class="pi">Nothing waiting. All caught up 💗</div>`}<div class="sub" style="margin-top:6px">Items stay unticked until she ticks them.</div></div>`}
  if(panel==="menu")return `<div class="panel"><b>🎀 ${isHer()?"For Moni":"Checklist Done"}</b><div class="sub">${user.email||""}</div><div style="margin:8px 0">${status()}</div><button class="pm" data-t="check">🏠 Home</button><button class="pm" data-t="sch">📅 Schedule</button><button class="pm" data-t="hist">📊 History</button><button class="pm" data-t="set">⚙️ Settings</button><button class="pm" id="out">Sign out</button></div>`;
  return ""}
 function settings(){return `<div class="card" style="margin-top:14px"><b>Account</b><div class="sub">${user.email||""}</div>
  <p class="sub">${isHer()?"You can tick items and see all history.":"You can see her progress. Nothing here can be changed."}</p><div style="margin:8px 0 12px">${status()}</div><button class="btn" id="out">Sign out</button></div>
- <div class="card" style="margin-top:12px"><b>Animations</b><div class="sub">${animOn()?"On: pop-ups, confetti and the login entrance play.":"Off: animations are reduced."}${sysRM&&fxGet()!=="1"?" This device has reduce motion turned on.":""}</div><button class="btn" data-a="fx" style="margin-top:8px">${animOn()?"Turn animations off":"Turn animations on"}</button></div>
+ <div class="card" style="margin-top:12px"><b>Animations</b><div class="sub">${animOn()?"On: pop-ups, confetti and the login entrance play.":"Off: animations are reduced."}${sysRM&&fxGet()!=="1"?" This device has reduce motion turned on.":""}</div><button class="btn" data-a="fx" style="margin-top:8px">${animOn()?"Turn animations off":"Turn animations on"}</button></div>${isHer()?rstCard():""}
  <p class="note">Medicine and treatment instructions come from the prescribing doctors. Confirm any change with them.</p>`}
 function render(){
  if(!authed){app$.innerHTML=`<div class="card" style="margin-top:20vh;text-align:center"><h1>For Moni 💕</h1><p class="sub">Loading…</p></div>`;return}
@@ -415,8 +431,8 @@ function render(){
  const fa=document.activeElement;if(fa&&fa.dataset&&fa.dataset.k&&app$.contains(fa))return;
  const her=isHer(),T=[["check","🏠","Home"],["sch","📅","Schedule"],["care","🩺","Care"],["hist","📊","History"],["set","⚙️","Settings"]];
  app$.innerHTML=`<div class="head${tab==="check"?" hm":""}">${tab==="check"?"":`<img class="panda" src="${PANDA}" alt="">`}<div class="tools"><button class="ic" data-p="bell" aria-label="Reminders">${BELL}${waiting().length?`<i class="nd"></i>`:""}</button><button class="chip" data-p="menu" aria-label="Menu"><span class="bw">${BOW}</span>${CHEV}</button></div>${panelHtml()}<div class="brand">${HEART}${her?"For Moni":"Checklist Done"} <small>♡</small></div><h1>${her?"Hello, Cutie! 💕":"Moni’s routine 💕"}</h1><p class="sub">${her?"Take care of yourself today!":"Read only. Updates live."}</p></div>
- ${err?`<div class="err">${err}</div>`:""}${tab==="check"?checklist():tab==="sch"?schedule():tab==="care"?carePage():tab==="hist"?weekView()+allWeeks():settings()}
- <nav><div>${T.map(([k,ic,l])=>`<button data-t="${k}" class="${tab===k?"on":""}"><span>${ic}</span>${l}</button>`).join("")}</div></nav>`;clock();
+ ${err?`<div class="err">${err}</div>`:""}<div id="pg">${tab==="check"?checklist():tab==="sch"?schedule():tab==="care"?carePage():tab==="hist"?weekView()+allWeeks():settings()}</div>
+ <nav><div>${T.map(([k,ic,l])=>`<button data-t="${k}" class="${tab===k?"on":""}"><span>${ic}</span>${l}</button>`).join("")}</div></nav>`;enter();clock();
 }
 
 app$.addEventListener("click",e=>{
@@ -425,7 +441,7 @@ app$.addEventListener("click",e=>{
  if(b.dataset.a==="fx"){try{localStorage.setItem("fx",animOn()?"0":"1")}catch{}applyRM();return render()}
  if(b.dataset.a)return act(b.dataset.a,b.dataset.v);
  if(b.dataset.p){panel=panel===b.dataset.p?null:b.dataset.p;return render()}
- if(b.dataset.t){tab=b.dataset.t;panel=null;return render()}
+ if(b.dataset.t){tab=b.dataset.t;panel=null;entT=Date.now();return render()}
  if(b.dataset.day){const t=todayStr(),n=addDays(view||t,+b.dataset.day);view=n>=t?null:n;return render()}
  if(b.dataset.wk){wkIdx+=+b.dataset.wk;return render()}
  if(b.dataset.id&&isHer()&&!view){
@@ -437,7 +453,9 @@ app$.addEventListener("click",e=>{
 document.addEventListener("click",e=>{if(panel&&!e.target.closest(".tools,.panel")){panel=null;render()}});
 let unsub=null;
 onAuthStateChanged(auth,u=>{
- authed=true;user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};if(unsub3){unsub3();unsub3=null}care=[];if(unsub4){unsub4();unsub4=null}track=[];
+ authed=true;entT=Date.now();activeDay="";if(unsub5){unsub5();unsub5=null}
+ if(u)unsub5=onSnapshot(doc(db,"moni","_data","meta","state"),d=>{activeDay=d.exists()?(d.data().activeDay||""):"";render()},()=>{});
+ user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};if(unsub3){unsub3();unsub3=null}care=[];if(unsub4){unsub4();unsub4=null}track=[];
  if(u)unsub4=onSnapshot(collection(db,"moni","_data","track"),s=>{track=[];s.forEach(d=>track.push({id:d.id,...d.data()}));render()},x=>{err="Could not load tracking: "+x.code;render()});
  if(u)unsub3=onSnapshot(collection(db,"moni","_data","care"),s=>{care=[];s.forEach(d=>care.push({id:d.id,...d.data()}));render()},x=>{err="Could not load records: "+x.code;render()});
  if(u)unsub2=onSnapshot(collection(db,"moni","_data","sched"),{includeMetadataChanges:true},s=>{sdays={};s.forEach(d=>sdays[d.id]=d.data());sPending=s.metadata.hasPendingWrites;render()},x=>{err="Could not load schedule: "+x.code;render()});
