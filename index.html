@@ -160,9 +160,10 @@ button.row:active,.btn:active:not([disabled]),.pm:active,nav button:active{trans
 .ent>*{animation:lgUp .7s ease-out backwards;animation-delay:calc(var(--i,0)*.09s - var(--el,0s))}
 html[data-rm] .ent>*{animation:none!important}
 html[data-rm] .row,html[data-rm] .btn,html[data-rm] .pm,html[data-rm] nav button,html[data-rm] .ic,html[data-rm] .chip{transition:none;transform:none!important}
-#clk{z-index:3;mix-blend-mode:multiply;color:rgba(132,72,200,.5);font-weight:300;text-shadow:0 4px 22px rgba(120,60,190,.38);animation:clkFloat 6s ease-in-out infinite}
-@keyframes clkFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
-html[data-rm] #clk{animation:none}
+#clk{z-index:0;mix-blend-mode:normal;color:rgba(255,255,255,.72);font-weight:200;-webkit-text-stroke:1.6px rgba(140,90,215,.5);text-shadow:0 2px 18px rgba(180,120,255,.4);animation:none}
+:root{--card:rgba(255,255,255,.66)}
+.row{background:linear-gradient(135deg,rgba(255,255,255,.6),rgba(255,240,248,.6))}
+.row.done{background:linear-gradient(135deg,rgba(255,240,248,.68),rgba(255,214,235,.68) 60%,rgba(233,217,255,.68))}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet"></head><body><div id="clk"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
