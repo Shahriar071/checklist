@@ -133,6 +133,24 @@ details{margin:8px 0}summary{cursor:pointer;font:600 14.5px Fredoka,sans-serif;c
 /* Weekly tracking */
 .tr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;margin:6px 4px}
 .rm{border:0;background:none;color:var(--mut);font:600 12.5px Fredoka,sans-serif;padding:6px 8px;border-radius:10px;white-space:nowrap}
+
+/* Login animation */
+@keyframes lgPop{0%{transform:scale(.25) rotate(-8deg);opacity:0}55%{transform:scale(1.14) rotate(3deg);opacity:1}78%{transform:scale(.95) rotate(-1deg)}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes lgUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes lgShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+@keyframes lgBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+.lg .hello{animation:lgPop .8s cubic-bezier(.2,.9,.3,1.15) both,float 3.2s ease-in-out .8s infinite}
+.lg h1,.lg .sub,.lg #em,.lg #pw,.lg .err,.lg #go{animation:lgUp .45s ease-out both}
+.lg h1{animation-delay:.3s}.lg .sub{animation-delay:.38s}.lg #em{animation-delay:.46s}.lg #pw{animation-delay:.54s}.lg .err{animation-delay:.58s}.lg #go{animation-delay:.62s}
+.lg.again .hello{animation:float 3.2s ease-in-out infinite}
+.lg.again h1,.lg.again .sub,.lg.again #em,.lg.again #pw,.lg.again #go{animation:none}
+.lgf.shake{animation:lgShake .45s ease-in-out}
+.lgf.shake .err{animation:lgUp .3s ease-out both}
+#go{transition:transform .12s ease,opacity .2s}
+#go:active:not([disabled]){transform:scale(.95)}
+#go[disabled]{opacity:.85}
+.hp{display:inline-block;animation:lgBeat .8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.lg .hello,.lg h1,.lg .sub,.lg #em,.lg #pw,.lg .err,.lg #go,.lgf.shake,.lgf.shake .err,.hp{animation:none!important}#go{transition:none}}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet"></head><body><div id="clk"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -175,7 +193,7 @@ const ITEMS=[
 ].map(([id,sec,time,name,note])=>({id,sec,time,name,note}));
 const IDS=new Set(ITEMS.map(i=>i.id)), N=ITEMS.length;
 
-let care=[], unsub3=null, panel=null,authed=false,user=null, sdays={}, sPending=false, unsub2=null, draft={}, days={}, tab="check", view=null, wkIdx=null, pending=false, err="", loginErr="", ready=false;
+let care=[], unsub3=null, panel=null,authed=false,user=null, sdays={}, sPending=false, unsub2=null, draft={}, days={}, tab="check", view=null, wkIdx=null, pending=false, err="", loginErr="", loginEmail="", ready=false;
 const $=s=>document.querySelector(s), app$=$("#app");
 const todayStr=()=>new Date().toLocaleDateString("en-CA",{timeZone:TZ});
 const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -359,12 +377,12 @@ function schedule(){
  return h+`<details><summary>Sleep tips</summary>${ul(SLEEPT)}</details></div><p class="note">Medicine and treatment instructions come from the prescribing doctors. Confirm any change with them.</p>`;
 }
 
-function login(){
- app$.innerHTML=`<div class="card" style="margin-top:24vh;text-align:center"><img class="hello" src="${HI}" alt=""><h1>For Moni 💕</h1><p class="sub">Private. Sign in to continue.</p>
- <input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password">
- <div class="err">${loginErr}</div><button class="btn" id="go">Sign in</button></div>`;
+function login(again){
+ app$.innerHTML=`<div class="card lg${again?" again":""}" style="margin-top:24vh;text-align:center"><img class="hello" src="${HI}" alt=""><h1>For Moni 💕</h1><p class="sub">Private. Sign in to continue.</p>
+ <div class="lgf${again&&loginErr?" shake":""}"><input id="em" type="email" placeholder="Email" autocomplete="username" value="${esc(loginEmail)}"><input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+ <div class="err">${loginErr}</div><button class="btn" id="go">Sign in</button></div></div>`;
  $("#pw").onkeydown=e=>{if(e.key==="Enter")$("#go").click()};
- $("#go").onclick=async()=>{loginErr="";try{await signInWithEmailAndPassword(auth,$("#em").value.trim(),$("#pw").value)}catch(e){loginErr="Wrong email or password.";login()}};
+ $("#go").onclick=async()=>{loginErr="";loginEmail=$("#em").value.trim();const b=$("#go");b.disabled=true;b.innerHTML='<span class="hp">💗</span> Signing in…';try{await signInWithEmailAndPassword(auth,loginEmail,$("#pw").value)}catch(e){loginErr="Wrong email or password.";login(true)}};
 }
 
 function celebrate(kind){
