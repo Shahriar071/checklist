@@ -477,5 +477,6 @@ setInterval(()=>{if(user&&!document.hidden)render()},60000);
 function off(){if(el){var x=el;setTimeout(function(){x.classList.remove("tp")},260);el=null}}
 document.addEventListener("pointerdown",function(e){if(e.pointerType!=="touch")return;var c=e.target.closest&&e.target.closest(S);if(!c)return;off();el=c;c.classList.add("tp")},{passive:true});
 ["pointerup","pointercancel"].forEach(function(n){document.addEventListener(n,off,{passive:true})});
+if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 })();
 </script></body></html>
