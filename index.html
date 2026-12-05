@@ -157,7 +157,7 @@ html[data-rm] .lg,html[data-rm] .lg .hello,html[data-rm] .lg h1,html[data-rm] .l
 .row,.btn,.pm,nav button,.ic,.chip{transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}
 @media(hover:hover){button.row:hover,.btn:hover:not([disabled]),.pm:hover,.chip:hover,.ic:hover{transform:translateY(-2px) scale(1.025)}}
 button.row:active,.btn:active:not([disabled]),.pm:active,nav button:active{transform:scale(.96)}
-@media(hover:none){button.row:active,.btn:active:not([disabled]),.pm:active,.chip:active,.ic:active{transform:translateY(-2px) scale(1.025)}}
+button.row.tp,.btn.tp:not([disabled]),.pm.tp,.chip.tp,.ic.tp{transform:translateY(-2px) scale(1.025)!important;box-shadow:0 10px 22px rgba(255,111,174,.35)}
 .ent>*{animation:lgUp .7s ease-out backwards;animation-delay:calc(var(--i,0)*.09s - var(--el,0s))}
 html[data-rm] .ent>*{animation:none!important}
 html[data-rm] .row,html[data-rm] .btn,html[data-rm] .pm,html[data-rm] nav button,html[data-rm] .ic,html[data-rm] .chip{transition:none;transform:none!important}
@@ -472,4 +472,10 @@ onAuthStateChanged(auth,u=>{
 });
 addEventListener("online",()=>user&&render());addEventListener("offline",()=>user&&render());
 setInterval(()=>{if(user&&!document.hidden)render()},60000);
+</script><script>
+(function(){var S="button.row,.btn,.pm,.chip,.ic",t=null,el=null;
+function off(){if(el){var x=el;setTimeout(function(){x.classList.remove("tp")},260);el=null}}
+document.addEventListener("pointerdown",function(e){if(e.pointerType!=="touch")return;var c=e.target.closest&&e.target.closest(S);if(!c)return;off();el=c;c.classList.add("tp")},{passive:true});
+["pointerup","pointercancel"].forEach(function(n){document.addEventListener(n,off,{passive:true})});
+})();
 </script></body></html>
