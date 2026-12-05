@@ -128,6 +128,7 @@ details{margin:8px 0}summary{cursor:pointer;font:600 14.5px Fredoka,sans-serif;c
 .hero::after{content:"";position:absolute;inset:6px;border:2px dashed rgba(255,255,255,.95);border-radius:20px;pointer-events:none}
 .hero.her .x3{display:none}
 .bear{height:84px;right:8px;bottom:8px}
+.fg{font-size:11.5px;color:#a0698f}nav button{font-size:11.5px;padding:7px 2px}details.card{margin-top:10px}details textarea{width:100%;margin:6px 0}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Quicksand:wght@500;700&display=swap" rel="stylesheet"></head><body><div id="clk"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -170,7 +171,7 @@ const ITEMS=[
 ].map(([id,sec,time,name,note])=>({id,sec,time,name,note}));
 const IDS=new Set(ITEMS.map(i=>i.id)), N=ITEMS.length;
 
-let panel=null,authed=false,user=null, sdays={}, sPending=false, unsub2=null, draft={}, days={}, tab="check", view=null, wkIdx=null, pending=false, err="", loginErr="", ready=false;
+let care=[], unsub3=null, panel=null,authed=false,user=null, sdays={}, sPending=false, unsub2=null, draft={}, days={}, tab="check", view=null, wkIdx=null, pending=false, err="", loginErr="", ready=false;
 const $=s=>document.querySelector(s), app$=$("#app");
 const todayStr=()=>new Date().toLocaleDateString("en-CA",{timeZone:TZ});
 const addDays=(s,n)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -256,9 +257,37 @@ const FOOD=["No soft drinks, juice, sweets, or sugar in tea","Limit fried food, 
 const SLEEPT=["Keep the same bedtime and wake time every day","No caffeine after 14:00","Stop heavy screen use at 21:00","Put the phone away from the bed at 21:30","Take a warm shower","Dim the lights","Keep the room cool and dark","If awake after 20 minutes, get up, read something calm, and return to bed","Get morning light within 30 minutes of waking","Keep lip balm and moisturizer by the bed"];
 const EXST={done:"Completed",mod:"Modified",skip:"Skipped"};
 const dv=(k,v)=>esc(draft[k]??v??"");
+const SKIN=["Use gentle skincare only","No scrubs","Avoid hot water","Do not pick at the skin","Pat dry rather than rubbing","Do not add other active ingredients, including acids, retinol or vitamin C, unless Dr. Nafi says so","Lucid cream contains a retinoid, and Aknill is also a retinoid","Dryness or peeling is expected according to the supplied plan","Burning, very red skin or cracked skin should be reported to Dr. Nafi","No waxing, threading or laser during the Aknill course"];
+const cdoc=id=>doc(db,"moni","_data","care",id);
+const cput=(id,p)=>setDoc(cdoc(id),{...p,updatedAt:serverTimestamp()},{merge:true}).catch(x=>{err="Could not save: "+x.code;render()});
+function careAct(a,v,now){
+ if(a==="fu"){const c=care.find(x=>x.id===v);if(c)cput(v,{doneAt:c.doneAt?deleteField():now});navigator.vibrate?.(15)}
+ else if(a==="addlab"){const d=(draft.ldate||"").trim(),rows=(draft.lrows||"").split("\n").map(l=>l.split(":")).filter(p=>p[0].trim()&&p[1]&&p[1].trim()).map(p=>[p[0].trim().slice(0,80),p.slice(1).join(":").trim().slice(0,80)]).slice(0,40);
+  if(!d||!rows.length){err="Enter a date and at least one result as Name: value.";return render()}
+  err="";cput("l"+Date.now(),{kind:"lab",title:"Lab results",date:d,provider:(draft.lprov||"").trim().slice(0,80),rows,note:(draft.lnote||"").trim().slice(0,300)});
+  ["ldate","lprov","lrows","lnote"].forEach(k=>delete draft[k]);render()}
+ else if(a==="imp"){let L;try{L=JSON.parse(draft.imp)}catch{err="That is not valid JSON.";return render()}
+  if(!Array.isArray(L)||L.length>60){err="Expected a list of up to 60 items.";return render()}
+  L.forEach((x,k)=>{if(!["rule","follow","lab"].includes(x.kind))return;const o={kind:x.kind,ord:+x.ord||k};["text","title","date","provider","note"].forEach(f=>{if(typeof x[f]==="string")o[f]=x[f].trim().slice(0,400)});
+   if(Array.isArray(x.rows))o.rows=x.rows.slice(0,40).map(r=>[String(r[0]).slice(0,80),String(r[1]).slice(0,80),r[2]?String(r[2]).slice(0,80):""]);cput("i"+Date.now()+"_"+k,o)});
+  err="";delete draft.imp;render()}
+}
+const labDate=d=>d?(d.length===7?new Date(d+"-01T00:00:00Z").toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"}):new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"})):"";
+function carePage(){
+ const her=isHer(),by=(a,b)=>(a.ord||0)-(b.ord||0)||a.id.localeCompare(b.id),rules=care.filter(c=>c.kind==="rule").sort(by),fu=care.filter(c=>c.kind==="follow").sort(by),labs=care.filter(c=>c.kind==="lab").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+ let h=`<h2><span class="fl">✨</span>Skincare rules <span class="wv">〰〰♡</span></h2><div class="card"><div class="sub">From your care plan. Confirm any change with Dr. Nafi.</div>${ul(SKIN)}</div>`;
+ h+=`<h2><span class="fl">🛡️</span>Safety rules <span class="wv">〰〰♡</span></h2><div class="card">${rules.length?ul(rules.map(r=>esc(r.text||""))):`<div class="sub">${her?"Nothing here yet. Use Import records below.":"Nothing added yet."}</div>`}<div class="sub" style="margin-top:8px">From your supplied plan, not new advice. Confirm any treatment change with the prescribing doctor. For a serious symptom, contact a doctor or emergency service.</div></div>`;
+ h+=`<h2><span class="fl">📋</span>Follow-ups <span class="wv">〰〰♡</span></h2><div class="card">`;
+ h+=fu.length?fu.map(c=>{const d=c.doneAt,inner=`<span class="dot">${d?"✓":""}</span><span><div class="nm">${esc(c.text||"")}</div><div class="st">${d?"💗 Done on "+new Date(d).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:TZ}):"Not done yet"}</div></span>`,cl=`row${d?" done":""}`;return her?`<button class="${cl}" data-a="fu" data-v="${c.id}">${inner}</button>`:`<div class="${cl}">${inner}</div>`}).join(""):`<div class="sub">${her?"Nothing here yet. Use Import records below.":"Nothing added yet."}</div>`;
+ h+=`</div><h2><span class="fl">🧪</span>Medical records <span class="wv">〰〰♡</span></h2>`;
+ h+=labs.length?labs.map(c=>`<div class="card" style="margin-bottom:10px"><b>${esc(c.title||"Record")} · ${esc(labDate(c.date))}</b>${c.provider?`<div class="sub">${esc(c.provider)}</div>`:""}${(c.rows||[]).map(r=>`<div class="li">${esc(r[0])}: <b>${esc(r[1])}</b>${r[2]?` <span class="fg">(${esc(r[2])})</span>`:""}</div>`).join("")}${c.note?`<div class="pi">${esc(c.note)}</div>`:""}</div>`).join(""):`<div class="card"><div class="sub">No records yet.</div></div>`;
+ if(her)h+=`<div class="card"><b>Add a lab record</b><div class="lbl">Date</div><input type="date" data-k="ldate" value="${dv("ldate")}"><div class="lbl">Provider</div><input data-k="lprov" maxlength="80" value="${dv("lprov")}"><div class="lbl">Results, one per line as Name: value</div><textarea data-k="lrows">${dv("lrows")}</textarea><div class="lbl">Optional note</div><textarea data-k="lnote" maxlength="300">${dv("lnote")}</textarea><button class="btn" data-a="addlab">Save record</button></div>
+ <details class="card"><summary>Import records (one time)</summary><div class="sub">Paste the JSON list you were given. It is saved to your private database, not to the app file.</div><textarea data-k="imp" style="min-height:110px">${dv("imp")}</textarea><button class="btn" data-a="imp">Import</button></details>`;
+ return h+`<p class="note">Records are shown as entered, without interpretation. Confirm treatment questions with the prescribing doctors.</p>`}
 const put=(d,p)=>setDoc(doc(db,"moni","_data","sched",d),{...p,updatedAt:serverTimestamp()},{merge:true}).catch(x=>{err="Could not save: "+x.code;render()});
 function act(a,v){
  if(!isHer())return;const t=todayStr(),s=sdays[t]||{},now=new Date().toISOString();
+ if(a==="fu"||a==="addlab"||a==="imp")return careAct(a,v,now);
  if(a==="exc"){put(t,{ex:{chk:{[v]:s.ex?.chk?.[v]?deleteField():now}}});navigator.vibrate?.(15)}
  else if(a==="exs"){put(t,{ex:{st:s.ex?.st?.s===v?deleteField():{s:v,at:now}}})}
  else if(a==="ml"){put(t,{ml:{[v]:s.ml?.[v]?deleteField():now}});navigator.vibrate?.(15)}
@@ -317,9 +346,9 @@ function render(){
  if(!authed){app$.innerHTML=`<div class="card" style="margin-top:20vh;text-align:center"><h1>For Moni 💕</h1><p class="sub">Loading…</p></div>`;return}
  if(!user)return login();
  const fa=document.activeElement;if(fa&&fa.dataset&&fa.dataset.k&&app$.contains(fa))return;
- const her=isHer(),T=[["check","🏠","Home"],["sch","📅","Schedule"],["hist","📊","History"],["set","⚙️","Settings"]];
+ const her=isHer(),T=[["check","🏠","Home"],["sch","📅","Schedule"],["care","🩺","Care"],["hist","📊","History"],["set","⚙️","Settings"]];
  app$.innerHTML=`<div class="head${tab==="check"?" hm":""}">${tab==="check"?"":`<img class="panda" src="${PANDA}" alt="">`}<div class="tools"><button class="ic" data-p="bell" aria-label="Reminders">${BELL}${waiting().length?`<i class="nd"></i>`:""}</button><button class="chip" data-p="menu" aria-label="Menu"><span class="bw">${BOW}</span>${CHEV}</button></div>${panelHtml()}<div class="brand">${HEART}${her?"For Moni":"Checklist Done"} <small>♡</small></div><h1>${her?"Hello, Cutie! 💕":"Moni’s routine 💕"}</h1><p class="sub">${her?"Take care of yourself today!":"Read only. Updates live."}</p></div>
- ${err?`<div class="err">${err}</div>`:""}${tab==="check"?checklist():tab==="sch"?schedule():tab==="hist"?weekView()+allWeeks():settings()}
+ ${err?`<div class="err">${err}</div>`:""}${tab==="check"?checklist():tab==="sch"?schedule():tab==="care"?carePage():tab==="hist"?weekView()+allWeeks():settings()}
  <nav><div>${T.map(([k,ic,l])=>`<button data-t="${k}" class="${tab===k?"on":""}"><span>${ic}</span>${l}</button>`).join("")}</div></nav>`;clock();
 }
 
@@ -340,7 +369,8 @@ app$.addEventListener("click",e=>{
 document.addEventListener("click",e=>{if(panel&&!e.target.closest(".tools,.panel")){panel=null;render()}});
 let unsub=null;
 onAuthStateChanged(auth,u=>{
- authed=true;user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};
+ authed=true;user=u;view=null;wkIdx=null;days={};ready=false;err="";if(unsub){unsub();unsub=null}if(unsub2){unsub2();unsub2=null}sdays={};if(unsub3){unsub3();unsub3=null}care=[];
+ if(u)unsub3=onSnapshot(collection(db,"moni","_data","care"),s=>{care=[];s.forEach(d=>care.push({id:d.id,...d.data()}));render()},x=>{err="Could not load records: "+x.code;render()});
  if(u)unsub2=onSnapshot(collection(db,"moni","_data","sched"),{includeMetadataChanges:true},s=>{sdays={};s.forEach(d=>sdays[d.id]=d.data());sPending=s.metadata.hasPendingWrites;render()},x=>{err="Could not load schedule: "+x.code;render()});
  if(u)unsub=onSnapshot(collection(db,"moni"),{includeMetadataChanges:true},s=>{days={};s.forEach(d=>days[d.id]=d.data());pending=s.metadata.hasPendingWrites;ready=true;err="";render()},x=>{err="Could not load: "+x.code;render()});
  render();
